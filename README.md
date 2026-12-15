@@ -22,5 +22,9 @@ If you use VSCP please consider contributing resources or time to the project ([
 
 [filename](./bottom_copyright.md ':include')
 
+## Manual as PDF
 
-
+The whole manual is available as a PDF:
+[vscp-doc-firmware.pdf](https://github.com/grodansparadis/vscp-doc-firmware/releases/download/docs-latest/vscp-doc-firmware.pdf) (latest, made from the docs on master).
+Every release includes the PDF manual of its own version, made by the
+**PDF manual** workflow; see [tools/README.md](tools/README.md).

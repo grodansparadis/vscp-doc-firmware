@@ -36,4 +36,5 @@
 
 * Other documentation
  * [VSCP project documentation](http://docs.vscp.org)
-
+* [Whole manual (print)](print.md)
+* [Manual as PDF](https://github.com/grodansparadis/vscp-doc-firmware/releases/download/docs-latest/vscp-doc-firmware.pdf)
