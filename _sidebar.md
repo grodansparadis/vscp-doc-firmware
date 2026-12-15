@@ -1,7 +1,7 @@
 * Introduction
   * [About this document](README.md)
   * [VSCP - what is it?](what_is_vscp.md)
-  * [VSCP firmware](vscp-firmware.md)
+  * [VSCP firmware](vscp_firmware.md)
   * [VSCP levels](vscp_levels.md)
 
 * Build a VSCP device
@@ -28,9 +28,6 @@
   * [Start](level2_start.md)
   * [Introduction](level2_introduction.md)
 
-* Using VSCP tcp/link interface
-  * [VSCP tcp/link interface](vscp_tcp_link_interface.md)
-  * [Using the VSCP tcp/link interface](using_vscp_tcp_link_interface.md) 
   
 ----
 

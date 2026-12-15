@@ -23,7 +23,7 @@ We also add two registers that tell how many seconds it should be between temper
 
 And again it's important to note that the actual registers of the device does not have to be located as we describe them to the world (in the MDF). We can present them in any way we like. 
 
-In the firmware code the **vscp_readAppReg** [callback](./level1_callbacks.md#vscp_readAppReg) will looks something like this
+In the firmware code the **vscp_readAppReg** [callback](./level1_callbacks.md#vscp_readappreg) will looks something like this
 
 ```cpp
 uint8_t vscp_readAppReg(uint8_t reg)
@@ -68,7 +68,7 @@ uint8_t vscp_readAppReg(uint8_t reg)
 }
 ```
 
-and the **vscp_writeAppReg** [callback](level1_callbacks.md#vscp_writeAppReg) code will look something like this
+and the **vscp_writeAppReg** [callback](level1_callbacks.md#vscp_writeappreg) code will look something like this
 
 ```cpp
 uint8_t vscp_writeAppReg( uint8_t reg, uint8_t val )
