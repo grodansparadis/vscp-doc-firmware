@@ -23,7 +23,7 @@ Both requires a central server. Described later.
 
 ## VCSP Link interface based nodes (TCP/IP)
 
-The [VSCP Link interface](https://grodansparadis.github.io/vscp-doc-spec/#/./vscp_tcpiplink) is a telnet interface. It should always handles the following commands
+The [VSCP Link interface](https://grodansparadis.github.io/vscp-doc-spec/#/./vscp_tcpiplink) is a telnet interface. The [vscp-link-protocol](https://github.com/grodansparadis/vscp-firmware/blob/master/docs/vscp-link-protocol.md) module of the firmware implements it: you give it one command line at a time with `vscp_link_parser()`, and it calls the callbacks of a `vscp_link_ops_t` table to do the work. It handles the following commands
 
  | Command | Description | 
  | ------- | ----------- | 
@@ -42,63 +42,69 @@ The [VSCP Link interface](https://grodansparadis.github.io/vscp-doc-spec/#/./vsc
  | **INFO**           | Get status information from node.                        | 
  | **CHID/GETCHID**   | Get channel id from node.                                | 
  | **SGID/SETGUID**   | Set GUID for node.                                       | 
- | **GGID/GETGID**    | Get GUID for node.                                       | 
+ | **GGID/GETGUID**   | Get GUID for node.                                       | 
  | **VERS/VERSION**   | Get version for node firmware.                           | 
  | **SFLT/SETFILTER** | Set event filter on interface.                           | 
  | **SMSK/SETMASK**   | Set event mask on interface.                             | 
  | **WCYD / WHATCANYOUDO** | Ask for capabilities of device.                     |
- | **INTERFACE** | Handle interfaces of device.                     |
+ | **INTERFACE**      | List and close interfaces of the device.                 |
+ | **HELP**           | Show the commands.                                       |
+ | **TEST**           | Test command, for the device's own use.                  |
+ | **SHUTDOWN**       | Shut down the device.                                    |
+ | **RESTART**        | Restart the device.                                      |
+ | **+**              | The response is always "+OK".                            |
+ | **BINARY**         | Switch to the binary protocol, if the device has it.     |
 
 ## Your own transport. 
 
 Yes of course you can create your own frame format or transport mechanism as to your needs.Just make sure that you understand the VSCP event format.
 
-A full level II event is defines as:
+A full level II event, `vscp_event_t` in [vscp.h](https://github.com/grodansparadis/vscp-firmware/blob/master/src/vscp.h), is defined as:
 
 ```c
-  uint16_t crc; /* crc checksum (calculated from here to end) */
-                /* Used for UDP/Ethernet etc */
-
-  uint32_t obid; /* Used by driver for channel info etc. */
-
-  /* Time block - Always UTC time. I all zero set current time on receiving end */
-  uint16_t year;
-  uint8_t month;  /* 1-12 */
-  uint8_t day;    /* 1-31 */
-  uint8_t hour;   /* 0-23 */
-  uint8_t minute; /* 0-59 */
-  uint8_t second; /* 0-59 */
-
-  uint32_t timestamp; /* Relative time stamp for package in microseconds */
-                      /* ~71 minutes before roll over */
-                      /* If all zero set relative time on receiving end */
-
-  /* ----- CRC should be calculated from here to end + data block ----  */
-
+typedef struct _vscp_event_t {
   /*
       Bit 15 - This is a dumb node. No MDF, register, nothing.
       Bit 14 - GUID type
       Bit 13 - GUID type
-      Bit 12 - GUID type (GUID is IP v.6 address.)
-      Bit 8-11 = Reserved
-      Bit 765 =  priority, Priority 0-7 where 0 is highest.
+      Bit 12 - GUID type
+      Bit 10-11 - Reserved
+      Bit 8-9 - Frame version (0 = original, 1 = frame with Unix ns timestamp)
+      Bit 765 = priority, Priority 0-7 where 0 is highest.
       Bit 4 = hard coded, true for a hard coded device.
       Bit 3 = Don't calculate CRC, false for CRC usage.
-            Just checked when CRC is used.
-            If set the CRC should be set to 0xAA55 for
-            the event to be accepted without a CRC check.
       Bit 2 = Rolling index.
       Bit 1 = Rolling index.
       Bit 0 = Rolling index.
   */
   uint16_t head;
 
+  uint32_t obid; /* Used by driver for channel info etc. */
+
+  /* Time block - Always UTC time. If all zero set current time on receiving end.
+     If year is 0xffff and month 0xff the eight bytes from day form a
+     Unix time with nanosecond precision (timestamp_ns), frame version 1. */
+  uint16_t year;
+  uint8_t month;  /* 1-12 */
+  union {
+    uint64_t timestamp_ns; /* Unix time in nanoseconds (frame version 1) */
+    struct {
+      uint8_t day;        /* 1-31 */
+      uint8_t hour;       /* 0-23 */
+      uint8_t minute;     /* 0-59 */
+      uint8_t second;     /* 0-59 */
+      uint32_t timestamp; /* Relative time stamp for package in microseconds */
+    };
+  };
+
   uint16_t vscp_class; /* VSCP class */
   uint16_t vscp_type;  /* VSCP type */
   uint8_t GUID[16];    /* Node globally unique id MSB(0) -> LSB(15) */
   uint16_t sizeData;   /* Number of valid data bytes */
+  uint8_t *pdata;      /* Pointer to data. Max 512 bytes */
 
-  uint8_t *pdata; /* Pointer to data. Max 512 bytes */
+  uint16_t crc;        /* Rarely used */
+} vscp_event_t;
 ```
 
 A lot of information that should be transferred. The good news is that a lot of the fields can be set to zero and the receiving end will set them to a valid value. The fields that can be set to zero are:
@@ -147,7 +153,7 @@ This can, of course, be made as complex as you like. At some level of complexity
 ## Define registers
 Define all registers that your node should have. Your device must define the standard registers defined in the [VSCP specification](http://docs.vscp.org/spec/latest/#/./vscp_register_abstraction_model) and you can define your own. 
 
-Also for a level II node all registers is 8-bit wide. But the register space is larger. There is a 32-bit address for registers. 0xff000000 - 0xffffffff is reserved for standard VSCP registers. You can use 0x00000000 - 0xfeffffff for your own registers.
+Also for a level II node all registers are 8-bit wide. But the register space is larger, with a 32-bit address for registers. Your own registers are below 0xffff0000. The Level I standard registers are at 0xffffff80 - 0xffffffff, and 0xffff0000/0xffff0001 hold the largest frame the node handles (512, read only). The other registers from 0xffff0000 read as zero.
 
 
 ## Define remote variables
@@ -161,14 +167,14 @@ Create an MDF file that describes your node. You can use the MDF editor of the [
 
 ##  Callbacks from VSCP firmware to your application
 
-The VSCP firmware is made to be as generic as possible. It does not know what your application is doing. Therefore, there are some callbacks that you can implement in your application code that the VSCP firmware will call when something happens.You have to implement these callbacks in your application code. If you do not implement them, the firmware will not compile.
+The VSCP firmware is made to be as generic as possible. It does not know what your application is doing. Therefore it calls callbacks in your application code when something happens. You put them in a table of callbacks, a `vscp_frmw2_ops_t` structure, and point the firmware context to it. `vscp_frmw2_init()` returns **VSCP_ERROR_INIT_MISSING** if a mandatory callback is missing.
 
 All needed callbacks are described here: [VSCP level II callbacks](./level2_callbacks.md 'Level II callbacks from VSCP firmware to your application')
 
 Callbacks send and receive events. Read/write registers. Handle the decision matrix etc.
 
-## Crete your application code
-Create your application code. This is the code that implements the functionality of your node. It uses the callbacks to interact with the VSCP firmware.
+## Create your application code
+Create your application code. This is the code that implements the functionality of your node. It uses the callbacks to interact with the VSCP firmware. How the firmware is added to a project and started is described in [Build a Level II device](build_a_level2_device.md).
 
 
 [filename](./bottom_copyright.md ':include')

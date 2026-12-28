@@ -1,294 +1,288 @@
 # Level II Callbacks
 
-This is a list of all callbacks that you must handle in your level II application code.
+The Level II firmware talks to your hardware and application through a table of callbacks, a `vscp_frmw2_ops_t` structure defined in [vscp-firmware-level2.h](https://github.com/grodansparadis/vscp-firmware/blob/master/src/vscp-firmware-level2.h). Fill it in and set the **ops** member of the firmware context to point to it before you call `vscp_frmw2_init()`. The real functionality of your node is set by how you handle the callbacks. Here we go through each of them in turn.
 
-The real functionality of the framework is set by how you handle the callbacks. Here we will go through each of them in turn.
+```c
+static const vscp_frmw2_ops_t my_ops = {
+  .get_milliseconds = my_get_ms,
+  .get_timestamp    = my_get_timestamp,
+  .send_event       = my_send_event,
+  .set_event_time   = my_set_event_time,
+  .read_reg         = my_read_reg,
+  .write_reg        = my_write_reg,
+  .stdreg_change    = my_stdreg_change,
+  .dm_action        = my_dm_action,
+  .restore_defaults = my_restore_defaults,
+  .enter_bootloader = my_enter_bootloader,
+  .feed_watchdog    = my_feed_watchdog,
+};
 
-
-
-## General callbacks
-
-### vscp_frmw2_callback_get_milliseconds
-
-```cpp
-uint32_t
-vscp_frmw2_callback_get_milliseconds(void* const puserdata);
+ctx.ops = &my_ops;
 ```
 
-Called by the framework to get the time in milliseconds.
+Every callback gets a pointer to the firmware context, `pctx`, as its first argument. Your own data can be reached through `pctx->puserdata`.
 
-#### Parameters:
-*  **puserdata** Pointer to user data (typical points to context)
-  
-#### Return value
-* unsigned integer that will get the time in milliseconds.
+**get_milliseconds**, **get_timestamp**, **send_event**, **set_event_time**, **read_reg**, **write_reg** and **stdreg_change** are mandatory: `vscp_frmw2_init()` returns **VSCP_ERROR_INIT_MISSING** if one of them is NULL.
 
-### vscp_frmw2_callback_get_timestamp
+**restore_defaults**, **enter_bootloader** and **feed_watchdog** are called without a check for NULL, so set them even if they do nothing. Otherwise the node crashes when a client sends the event that triggers them. **dm_action** is needed if the device has a decision matrix.
 
-Called by the framework to get the time in microseconds. If your node does not have this timing resolution you can return the same value as for milliseconds times 1000.
+The current firmware does not call **reset**, **get_ip_addr**, **segment_ctrl_heartbeat** and **report_events_of_interest**, so they can be NULL.
 
-```cpp
-uint64_t
-vscp_frmw2_callback_get_timestamp(void* const *puserdata)
+These callbacks replace the global `vscp_frmw2_callback_xxx()` functions of earlier versions of the firmware.
+
+## Timing
+
+### get_milliseconds
+
+```c
+uint32_t (*get_milliseconds)(vscp_frmw2_firmware_context_t *pctx);
 ```
 
+Mandatory. Return the number of milliseconds since the system started. It is used for timing and timeouts.
+
 #### Parameters
-*  **puserdata** Pointer to user data (typical points to context)
-  
+
+* **pctx** - Pointer to the firmware context. `pctx->puserdata` is free for your application.
+
 #### Return value
-* unsigned integer that will get the time in microseconds.
 
-#### vscp_frmw2_callback_get_device_name
+Milliseconds since the system started.
 
-Get name of the device.  Used by the device capabilities report.
+### get_timestamp
 
-```cpp
-int
-vscp_frmw2_callback_get_device_name(void* const *puserdata, const char* pname)
+```c
+uint64_t (*get_timestamp)(vscp_frmw2_firmware_context_t *pctx);
 ```
 
-#### Parameters
-*  **puserdata** Pointer to user data (typical points to context)
-*  **pname** Pointer to device name. The name should be no more than 64 characters including terminating zero.
-  
-#### Return value
-* **VSCP_ERROR_SUCCESS** on success, or error code.
-
-### vscp_frmw2_callback_read_reg
-
-```cpp
-int
-vscp_frmw2_callback_read_reg(void* const puserdata, uint16_t page, uint32_t reg, uint8_t* pval);
-```   
-Read the value of one of the user registers. Valid register range is 0x00000000 - 0xffff0000.
+Mandatory. Return a timestamp in microseconds. If you do not have a microsecond clock, return milliseconds * 1000. The resolution is lower but it works.
 
 #### Parameters
-*  **puserdata** Pointer to user data (typical points to context).
-*  **page** Page to read from.
-*  **reg** Register to read.
-*  **pval** Pointer to variable that will get read value.
-  
-#### Return value
-* **VSCP_ERROR_SUCCESS** on success, else error code. 
-* **VSCP_ERROR_PARAMETER** should be returned if the register is invalid. 
-* **VSCP_ERROR_INDEX_OOB** should be returned when trying to read a register that does not exist. This error is actually a warning. 
 
-### vscp_frmw2_callback_write_reg
-
-```cpp
-int
-vscp_frmw2_callback_write_reg(void* const /*puserdata*/, uint16_t page, uint32_t reg, uint8_t val);
-```
-Write value of one of the user registers. Valid register range is 0x00000000 - 0xffff0000.  
-#### Parameters
-*  **puserdata** Pointer to user data (typical points to context).
-*  **page** Page to write to.
-*  **reg** Register to write.
-*  **val** Value to write.
+* **pctx** - Pointer to the firmware context. `pctx->puserdata` is free for your application.
 
 #### Return value
-* **VSCP_ERROR_SUCCESS** on success, else error code. 
-* **VSCP_ERROR_PARAMETER** should be returned if the register is invalid. 
-* **VSCP_ERROR_INDEX_OOB** should be returned when trying to read a register that does not exist. This error is actually a warning.   
 
-### vscp_frmw2_callback_write_reg
+Timestamp in microseconds.
 
-```cpp
-int
-vscp_frmw2_callback_write_reg(void* const puserdata, uint16_t page, uint32_t reg, uint8_t val);
-``` 
+## Events
 
-Write value of one of the user registers. Valid register range is 0x00000000 - 0xffff0000.
+### send_event
 
-#### Parameters
-*  **puserdata** Pointer to user data (typical points to context).
-*  **page** Page to write to.
-*  **reg** Register to write.
-*  **val** Value to write.
-  
-#### Return value
-* **VSCP_ERROR_SUCCESS** on success, else error code. 
-* **VSCP_ERROR_PARAMETER** should be returned if the register is invalid. 
-* **VSCP_ERROR_INDEX_OOB** should be returned when trying to read a register that does not exist. This error is actually a warning.
-
-
-
-
-### vscp_frmw2_callback_send_event_ex
-
-```cpp
-int
-vscp_frmw2_callback_send_event_ex(void* const puserdata, vscpEventEx* pex);
-``` 
-#### Parameters
-*  **puserdata** Pointer to user data (typical points to context).
-*  **pex** Pointer to EventEx to send.
-
-#### Return value
-*  **VSCP_ERROR_SUCCESS** on success, or error code.
-*  **VSCP_ERROR_INVALID**_POINTER if pex is null.
-*  **VSCP_ERROR_MEMORY** if there is not enough memory to send the event.
-
-Send eventex to transport sublayer.
-
-  - **ex** is copied in the callback.
-  - if GUID is all zero then the GUID is set to the GUID of the node.
-   
-### vscp_frmw2_callback_enter_bootloader
-
-```cpp
-void
-vscp_frmw2_callback_enter_bootloader(void* const puserdata);
+```c
+int (*send_event)(vscp_frmw2_firmware_context_t *pctx, vscp_event_t *pev);
 ```
 
-#### Parameters
-*  **puserdata** Pointer to user data (typical points to context).
-  
-### Return value
-*  None.
-
-Enter the bootloader mode of the device. **SHOULD (normally) NEVER RETURN!!!**
- 
-
-### vscp_frmw2_callback_set_event_time
-  
-```cpp  
-int
-vscp_frmw2_callback_set_event_time(void* const puserdata, vscpEventEx* pex);
-``` 
+Mandatory. Send an event over your communication interface. The event (`vscp_event_t`, see [vscp.h](https://github.com/grodansparadis/vscp-firmware/blob/master/src/vscp.h)) belongs to the firmware and is often on its stack. Copy it with `vscp_fwhlp_mkEventCopy()` if you queue it, and do not free it.
 
 #### Parameters
-*  **puserdata** Pointer to user data (typical points to context).  
-*  **pex** Event to get info. 
+
+* **pctx** - Pointer to the firmware context. `pctx->puserdata` is free for your application.
+* **pev** - Pointer to the event to send.
 
 #### Return value
-*  **VSCP_ERROR_SUCCESS** on success, else error code.    
 
-Set all to zero or do nothing if not time information is available and the time values are already set to zero.
+**VSCP_ERROR_SUCCESS** on success, else an error code.
 
-### vscp_frmw2_callback_init_persistent_storage
+### set_event_time
 
-```cpp
-int
-vscp_frmw2_callback_init_persistent_storage(void* const puserdata);
-```   
-
-#### Parameters
-*  **puserdata** Pointer to user data (typical points to context).
-
-#### Return value
-*  **VSCP_ERROR_SUCCESS** on success, else error code.
-
-
-Initialize persistent storage.
-
-
-### vscp_frmw2_callback_enter_bootloader
-
-```cpp
-int
-vscp_frmw2_callback_enter_bootloader(void* const puserdata, uint8_t* palgorithm);
-``` 
-
-#### Parameters
-*  **puserdata** Pointer to user data (typical points to context).
-*  **palgorithm** Pointer to bootloader algorithm to use.
-
-#### Return value
-*  **VSCP_ERROR_SUCCESS** on success, else error code.
-  
-
-Enter the bootloader mode of the device. Return the bootloader algorithm to use in *palgorithm. If there is only one algorithm it should be returned. If there are multiple algorithms the last used should be returned. If no bootloader is available return VSCP_ERROR_NOT_SUPPORTED.
-
-### vscp_frmw2_callback_restore_defaults
-
-```cpp
-int
-vscp_frmw2_callback_restore_defaults(void* const puserdata);
+```c
+int (*set_event_time)(vscp_frmw2_firmware_context_t *pctx, vscp_event_t *pev);
 ```
 
+Mandatory. Set the time of an event: date and time, and the timestamp in microseconds, or a Unix time in nanoseconds (`timestamp_ns`, frame version 1). Set the fields to zero if the time is not known. The next VSCP interface the event passes then sets the time.
+
 #### Parameters
-*  **puserdata** Pointer to user data (typical points to context).
+
+* **pctx** - Pointer to the firmware context. `pctx->puserdata` is free for your application.
+* **pev** - Pointer to the event.
 
 #### Return value
-*  **VSCP_ERROR_SUCCESS** on success, else error code.
 
-Restore defaults
+**VSCP_ERROR_SUCCESS** on success, else an error code.
 
-Called if 0x55/0xaa is written to register location 162 within one second defaults should be loaded by the device.
+### report_events_of_interest
 
-### vscp_frmw2_callback_stdreg_change
-
-```cpp
-int
-vscp_frmw2_callback_stdreg_change(void* const puserdata, uint32_t stdreg);
-``` 
-#### Parameters
-*  **puserdata** Pointer to user data (typical points to context).
-*  **stdreg** Standard register that has changed.
-
-#### Return value
-*  **VSCP_ERROR_SUCCESS** on success, else error code.
-*  **VSCP_ERROR_INVALID**_POINTER if puserdata is null.
-*  **VSCP_ERROR_MEMORY** if there is not enough memory to process the request.
-*  **VSCP_ERROR_NOT_SUPPORTED** if the standard register is not supported.
-*  **VSCP_ERROR_UNKNOWN** if the error is unknown.
-*  
-Notification received that standard register has been changed.
-
-### vscp_frmw2_callback_feed_watchdog
-
-```cpp
-void
-vscp_frmw2_callback_feed_watchdog(void* const puserdata);
+```c
+int (*report_events_of_interest)(vscp_frmw2_firmware_context_t *pctx);
 ```
+
+Optional, not called by the current firmware. Report the events the device is interested in receiving.
+
 #### Parameters
-*  **puserdata** Pointer to user data (typical points to context).
+
+* **pctx** - Pointer to the firmware context. `pctx->puserdata` is free for your application.
 
 #### Return value
-*  None.
 
-Feed the watchdog on systems that need to do
-  that during lengthy operations.
+**VSCP_ERROR_SUCCESS** on success, else an error code.
 
-#### vscp_frmw2_callback_reset
+### segment_ctrl_heartbeat
 
-```cpp
-void
-vscp_frmw2_callback_reset(void* const puserdata);
+```c
+int (*segment_ctrl_heartbeat)(vscp_frmw2_firmware_context_t *pctx, uint16_t segcrc, uint32_t time);
 ```
+
+Optional, not called by the current firmware. A segment controller heartbeat was received.
+
 #### Parameters
-*  **puserdata** Pointer to user data (typical points to context).
+
+* **pctx** - Pointer to the firmware context. `pctx->puserdata` is free for your application.
+* **segcrc** - The segment CRC in the heartbeat.
+* **time** - The time in the heartbeat.
 
 #### Return value
-*  None.
-  
-Reset the device.
 
+**VSCP_ERROR_SUCCESS** on success, else an error code.
 
-### vscp_frmw2_callback_dm_action
+### get_ip_addr
 
-```cpp
-int
-vscp_frmw2_callback_dm_action(void* const puserdata,
-                              const vscpEventEx* const pex,
-                              uint8_t action,
-                              const uint8_t* const pparam)
-``` 
+```c
+int (*get_ip_addr)(vscp_frmw2_firmware_context_t *pctx, uint8_t *ip, uint8_t size);
+```
+
+Optional, not called by the current firmware. Return the IP address of the device.
+
 #### Parameters
-*  **puserdata** Pointer to user data (typical points to context).
-*  **pex** Pointer to event that triggered the action.
-*  **action** Action to perform.
-*  **pparam** Pointer to action parameters (if any).
+
+* **pctx** - Pointer to the firmware context. `pctx->puserdata` is free for your application.
+* **ip** - Buffer for the address.
+* **size** - 4 for an IPv4 address, 16 for an IPv6 address.
 
 #### Return value
-*  **VSCP_ERROR_SUCCESS** on success, else error code.
-*  **VSCP_ERROR_INVALID_POINTER** if puserdata or pex is null.
-*  **VSCP_ERROR_MEMORY** if there is not enough memory to process the request.
-*  **VSCP_ERROR_NOT_SUPPORTED** if the action is not supported.
-*  **VSCP_ERROR_UNKNOWN** if the error is unknown.
-  
-Perform action defined in decision matrix.
+
+**VSCP_ERROR_SUCCESS** on success, else an error code.
+
+## Registers
+
+### read_reg
+
+```c
+int (*read_reg)(vscp_frmw2_firmware_context_t *pctx, uint16_t page, uint32_t reg, uint8_t *pval);
+```
+
+Mandatory. Read one of your registers. User registers are below 0xffff0000; the firmware handles the standard registers itself. The decision matrix registers are user registers too: map them, from **regOffsetDm**, to **pDm**.
+
+#### Parameters
+
+* **pctx** - Pointer to the firmware context. `pctx->puserdata` is free for your application.
+* **page** - Register page (normally 0 on a Level II device).
+* **reg** - Register address.
+* **pval** - Pointer to the byte that gets the value.
+
+#### Return value
+
+**VSCP_ERROR_SUCCESS** on success, else an error code. A register that can not be read is sent as zero.
+
+### write_reg
+
+```c
+int (*write_reg)(vscp_frmw2_firmware_context_t *pctx, uint16_t page, uint32_t reg, uint8_t val);
+```
+
+Mandatory. Write one of your registers. If zone or subzone are registers on your device, update **zone** and **subzone** in the context too: the decision matrix uses them.
+
+#### Parameters
+
+* **pctx** - Pointer to the firmware context. `pctx->puserdata` is free for your application.
+* **page** - Register page.
+* **reg** - Register address.
+* **val** - The value to write.
+
+#### Return value
+
+**VSCP_ERROR_SUCCESS** on success, else an error code.
+
+### stdreg_change
+
+```c
+int (*stdreg_change)(vscp_frmw2_firmware_context_t *pctx, uint32_t stdreg);
+```
+
+Mandatory. A standard register that should be saved (user id, nickname, manufacturer id, GUID, ...) was written. The new value is in the context: save it to persistent storage. On a Level I node, save the nickname when this is called with **VSCP_STD_REGISTER_NICKNAME_ID_MSB**/**_LSB**, or the node runs nickname discovery at every start.
+
+#### Parameters
+
+* **pctx** - Pointer to the firmware context. `pctx->puserdata` is free for your application.
+* **stdreg** - The standard register that changed.
+
+#### Return value
+
+**VSCP_ERROR_SUCCESS** on success, else an error code.
+
+## Decision matrix
+
+### dm_action
+
+```c
+int (*dm_action)(vscp_frmw2_firmware_context_t *pctx, const vscp_event_t *pev, uint8_t action, const uint8_t *pparam);
+```
+
+Needed if the device has a decision matrix. Called for every enabled decision matrix row that matches an event. Perform the action of the row.
+
+#### Parameters
+
+* **pctx** - Pointer to the firmware context. `pctx->puserdata` is free for your application.
+* **pev** - The event that matched.
+* **action** - The action of the row.
+* **pparam** - Pointer to the action parameter in the row: one byte for a Level I row, the parameter area for a Level II row.
+
+#### Return value
+
+**VSCP_ERROR_SUCCESS** on success, **VSCP_ERROR_NOT_SUPPORTED** if the action is not supported, else an error code.
+
+## System control
+
+### restore_defaults
+
+```c
+int (*restore_defaults)(vscp_frmw2_firmware_context_t *pctx);
+```
+
+Set it even if it does nothing: it is called without a check for NULL. Restore the device to its default configuration: set all configuration values, and the persistent storage, to their defaults. Called when 0x55 and then 0xAA are written to the restore defaults register within one second, and by a reset device event (CLASS1.PROTOCOL).
+
+#### Parameters
+
+* **pctx** - Pointer to the firmware context. `pctx->puserdata` is free for your application.
+
+#### Return value
+
+**VSCP_ERROR_SUCCESS** on success, else an error code.
+
+### enter_bootloader
+
+```c
+void (*enter_bootloader)(vscp_frmw2_firmware_context_t *pctx);
+```
+
+Set it even if it does nothing: it is called without a check for NULL. Called by an enter bootloader event (CLASS1.PROTOCOL). Put the device in bootloader mode. How this is done depends on your hardware and bootloader. This callback must not return.
+
+#### Parameters
+
+* **pctx** - Pointer to the firmware context. `pctx->puserdata` is free for your application.
+
+### reset
+
+```c
+void (*reset)(vscp_frmw2_firmware_context_t *pctx);
+```
+
+Optional, not called by the current firmware. Reset the device (warm start).
+
+#### Parameters
+
+* **pctx** - Pointer to the firmware context. `pctx->puserdata` is free for your application.
+
+### feed_watchdog
+
+```c
+void (*feed_watchdog)(vscp_frmw2_firmware_context_t *pctx);
+```
+
+Set it even if it does nothing: it is called without a check for NULL. Feed the watchdog. Called during lengthy operations, such as the wait of a reset device event.
+
+#### Parameters
+
+* **pctx** - Pointer to the firmware context. `pctx->puserdata` is free for your application.
 
 ## Bootloader callbacks
 

@@ -4,78 +4,157 @@ To build a VSCP Level II device you typically need a more capable microcontrolle
 
 You can also use a small embedded computer like a Raspberry Pi or an ESP32. These devices have more processing power and memory than a typical microcontroller and are easy to program using free tools.
 
-To get started you can download the VSCP Level II reference implementation from [github](https://github.com/grodansparadis/vscp-firmware). This code is written for a 32-bit ARM Cortex-M series microcontroller but can be ported to other microcontrollers with some effort. The code is written in C and is easy to understand. It is also well documented so you can learn a lot by reading the code. The code is released under the MIT license so you can use it in your own projects without any restrictions.
+To get started you can download the VSCP Level II firmware from [github](https://github.com/grodansparadis/vscp-firmware). The code is portable C, released under the MIT license, so you can use it in your own projects without any restrictions. The [vscp-firmware module reference](https://github.com/grodansparadis/vscp-firmware/blob/master/docs/README.md) describes every module in detail. Two complete Level II nodes to copy from are [vscp-demo-esp32-wifi-blinky](https://github.com/grodansparadis/vscp-demo-esp32-wifi-blinky) (ESP32: link protocol, UDP, multicast and MQTT) and [vscp-demo-link-stm32f401-wiz-ip20-blinky](https://github.com/grodansparadis/vscp-demo-link-stm32f401-wiz-ip20-blinky) (STM32F401 with a WIZ-IP20 Ethernet module).
 
-## Step 1
-First add the file [vscp-firmware-level2.h](https://github.com/grodansparadis/vscp-firmware/blob/master/common/vscp-firmware-level2.h) and [vscp-firmware-level2.c](https://github.com/grodansparadis/vscp-firmware/blob/master/common/vscp-firmware-level2.c) from the vscp-firmware repository to your project.
+## Step 1 - Add the firmware to your project
 
-The best way to do this is to create a folder called **third-party** in your project and check out the [vscp-firmware](https://github.com/grodansparadis/vscp-firmware) repository as a submodule there. Then include the files *third-party/vscp-firmware/common/vscp-firmware-level2.c* and *third-party/vscp-firmware/common/vscp-firmware-helper.c* in your build. 
+The files you need are in the **src** folder of the [vscp-firmware](https://github.com/grodansparadis/vscp-firmware) repository (it was called *common* before):
 
-The vscp-firmware-level2.c implements the protocol functionality and the file depends on some helper functions that are implemented in the file *vscp-firmware-helper.c*.
+* [vscp-firmware-level2.h](https://github.com/grodansparadis/vscp-firmware/blob/master/src/vscp-firmware-level2.h) and [vscp-firmware-level2.c](https://github.com/grodansparadis/vscp-firmware/blob/master/src/vscp-firmware-level2.c) implement the protocol: register handling, the decision matrix, heartbeats and so on.
+* [vscp-firmware-helper.c](https://github.com/grodansparadis/vscp-firmware/blob/master/src/vscp-firmware-helper.c) has the helper functions vscp-firmware-level2.c depends on (events, frames, JSON and GUIDs).
+* [vscp-crc.c](https://github.com/grodansparadis/vscp-firmware/blob/master/src/vscp-crc.c) calculates frame CRCs.
+* Add [vscp-link-protocol.c](https://github.com/grodansparadis/vscp-firmware/blob/master/src/vscp-link-protocol.c) if the node is a VSCP link protocol (TCP/IP) server, and [vscp-fifo.c](https://github.com/grodansparadis/vscp-firmware/blob/master/src/vscp-fifo.c) if you need event queues.
 
-## Step 2
-Define the `vscp_frmw2_config` configuration structure defined in vscp-firmware-level2.h. This structure contains the configuration for the firmware. 
+Add the **src** folder to the include path. The firmware also includes a file **vscp-projdefs.h** that you write for your project. It holds the compile time settings of your node.
 
-You need to set the following members after initializing the structure to zero:  
+With CMake the simplest way is to let CMake fetch the repository at a fixed commit when the project is configured:
 
-* **m_level** - Set this to **VSCP_LEVEL_2** to indicate that this is a Level II device.
-* **m_puserdata** - This is a pointer to user data that is passed to the callbacks. You can set this to NULL if you do not need it.
-* **m_interval_heartbeat** - This is the interval in milliseconds between heartbeat events. Set to 0 to disable heartbeat events.
-* **m_interval_caps** - This is the interval in milliseconds between capability events. Set to 0 to disable capability events.
-* **m_pDm** - Set this to a pointer to the decision matrix storage. You can set this to NULL if you do not have a decision matrix. There are some macros defined in vscp-firmware-level2.h to help you handle decision matrix items from this base address.
-* **m_nDmRows** - This is the number of rows in the decision matrix. Set to 0 if you do not have a decision matrix.
-* **m_sizeDmRow** - This is the size of each row in the decision matrix. Set to 0 if you do not have a decision matrix.
-* **m_regOffsetDm** - This is the register offset for the decision matrix. Normally set to zero.
-* **m_pageDm** - This is the page number for the decision matrix. Normally set to zero.
-* **m_pInternalMdf** - This is a pointer to the internal MDF if your device stores it locally. You set this to NULL if your MDF is stored externally.
-* **m_pEventsOfInterest** - This is a pointer to an array of events that the device is interested in receiving. Normally you set this to NULL if you do not have any specific events of interest.
-* **m_index** - Index for your device. Typically this is also a register in your device.
-* **m_subzone** - Subzone for your device. Typically this is also a register in your device.
-* **m_zone** - Zone for your device. Typically this is also a register in your device.
+```cmake
+include(FetchContent)
+FetchContent_Declare(
+    vscp_firmware
+    GIT_REPOSITORY https://github.com/grodansparadis/vscp-firmware.git
+    GIT_TAG        <commit>
+    SOURCE_SUBDIR  _no_cmake_   # Only the sources are used
+)
+FetchContent_MakeAvailable(vscp_firmware)
+set(VSCP_FIRMWARE_DIR "${vscp_firmware_SOURCE_DIR}/src")
 
+target_sources(${PROJECT_NAME} PRIVATE
+    ${VSCP_FIRMWARE_DIR}/vscp-firmware-level2.c
+    ${VSCP_FIRMWARE_DIR}/vscp-firmware-helper.c
+    ${VSCP_FIRMWARE_DIR}/vscp-crc.c
+)
+target_include_directories(${PROJECT_NAME} PRIVATE ${VSCP_FIRMWARE_DIR})
+```
 
-## Step 3
-You need to implement a millisecond clock source. This is used by the firmware for timing and for timeouts. Better still if you can find a microsecond clock source for better resolution. 
+You can also add the repository as a git submodule, for example in a folder called **third-party**, and add the files from *third-party/vscp-firmware/src* to your build.
 
-## Step 4
-Then implement the required callbacks to interface the firmware with your hardware. You can find more information about the required callbacks in the file vscp-firmware-level2.h in the **callbacks** section.
+## Step 2 - Set up the context
 
-* **vscp_frmw2_callback_get_milliseconds** - This callback should return the number of milliseconds since the system started. If you have a microsecond clock source, you can use that and divide by 1000 to get milliseconds.
-  
-* **vscp_frmw2_callback_get_milliseconds** - This callback should return the number of microseconds since the system started. If you do not have a microsecond clock source, you can return milliseconds * 1000. The resolution will be lower but it will work.
+All state and configuration of the firmware is in a `vscp_frmw2_firmware_context_t` structure, defined in vscp-firmware-level2.h. A pointer to it, `pctx`, is the first argument of every function and every callback. (The old name `vscp_frmw2_firmware_config_t` still works.)
 
-* **vscp_frmw2_callback_set_event_time** - Set the time information of the supplied event (timestamp, year, month, day, hour, minute, second). Set to zero if not available. Setting the values to zero means that the next VSCP interface this event pass will set the time information.
+Clear the structure and set these members:
 
-* **vscp_frmw2_callback_feed_watchdog** - This callback should feed the watchdog timer. If you do not have a watchdog timer, you can just return from the callback.
+* **level** - Set this to **VSCP_LEVEL2** for a Level II device. With **VSCP_LEVEL1** the node uses a nickname and runs nickname discovery, as on a CAN4VSCP bus.
+* **ops** - Pointer to your callbacks, see step 4. It must be set before `vscp_frmw2_init()` is called.
+* **puserdata** - Free for your application, for example a pointer to its transport context. Set to NULL if you do not need it.
+* **guid** - The GUID of the device.
+* **index**, **zone**, **subzone** - Index, zone and subzone of your device. The decision matrix compares zone and subzone with the events it gets. They are typically registers of your device, so update the context when they are written.
+* **interval_heartbeat** - Interval in milliseconds between heartbeat events, 0 to turn them off.
+* **interval_caps** - Interval in milliseconds between capability events, 0 to turn them off.
+* **userId**, **manufacturerId**, **manufacturerSubId**, **mdfurl**, **deviceName**, the firmware version fields, **standard_device_family** and **standard_device_type** - The values the firmware answers with for the standard registers. Restore the persistent ones (user id, nickname, ...) from your storage here.
+* **pDm** - Pointer to the decision matrix storage, or NULL if you do not have a decision matrix.
+* **nDmRows** - The number of rows in the decision matrix. 0 if you do not have one.
+* **sizeDmRow** - The size of a row in the decision matrix.
+* **regOffsetDm** - The first register of the decision matrix. Normally zero.
+* **pageDm** - The register page of the decision matrix. Normally zero.
+* **bDmLevel1Rows** - Set to use 8 byte Level I decision matrix rows also on a Level II device.
+* **pInternalMdf** - Pointer to the MDF if your device stores it (NULL terminated), or NULL if the MDF is on a web server.
+* **pEventsOfInterest** - Pointer to a list of events the device is interested in, ending with 0, or NULL. Set **bInterestedInAllEvents** if the device wants all events.
 
-* **vscp_frmw2_callback_reset** - This callback should reset the device (warm start). How this is done depends on your hardware. If you do not have a way to reset the device, you can just return from the callback.
+Other switches are **bEnableErrorReporting**, **bEnableLogging**, **bHighEndServerResponse** and **bEnableWriteProtectedLocations**. All of them are off by default.
 
-* **vscp_frmw2_callback_get_ip_addr** - This callback should return the IP address (v4 or v6) of the device in a 16 byte wide buffer. The buffer should be filled with the IP address in big-endian format.
+## Step 3 - A millisecond clock
 
-* **vscp_frmw2_callback_restore_defaults** - This callback should restore the device to its default state. This typically means resetting all configuration parameters to their default values. How this is done depends on your hardware and configuration storage.
+You need a millisecond clock source. It is used by the firmware for timing and timeouts. A microsecond clock is better still, as event timestamps are in microseconds.
 
-* **vscp_frmw2_callback_send_event_ex** - This callback should send an event to the VSCP network. The event is passed as a pointer to a `vscpEventEx` structure (defined in [vscp.h](https://github.com/grodansparadis/vscp-firmware/blob/master/common/vscp.h)). You need to implement the code to send the event over your chosen communication interface.
+## Step 4 - Implement the callbacks
 
-* **vscp_frmw2_callback_enter_bootloader** - This callback should put the device into bootloader mode. This is typically done by triggering a hardware reset and entering a special bootloader mode. How this is done depends on your hardware and bootloader. If no bootloader is available, you can reset the device or just return from the callback. 
+The firmware talks to your hardware through a table of callbacks, a `vscp_frmw2_ops_t` structure. Fill it in and point **ops** in the context to it. Every callback gets `pctx` as its first argument. `vscp_frmw2_init()` returns **VSCP_ERROR_INIT_MISSING** if one of the mandatory callbacks is NULL.
 
-* **vscp_frmw2_callback_dm_action** - This callback is called when a decision matrix action is triggered. The action number is passed as a parameter. You need to implement the code to handle the action. The action number is 0-based so the first action is action 0. If your device does not have a decision matrix, you can just return from the callback with **VSCP_ERROR_SUCCESS**.
+Mandatory:
 
-* **vscp_frmw2_callback_segment_ctrl_heartbeat** - This callback is called when a segment controller heartbeat is received. 
+* **get_milliseconds** - Return the number of milliseconds since the system started.
+* **get_timestamp** - Return a timestamp in microseconds. If you do not have a microsecond clock, return milliseconds * 1000.
+* **send_event** - Send an event (a `vscp_event_t`, see [vscp.h](https://github.com/grodansparadis/vscp-firmware/blob/master/src/vscp.h)) over your communication interface. The event belongs to the firmware: copy it if you queue it, and do not free it.
+* **set_event_time** - Set the time of an event. Set the fields to zero if the time is not known; the next VSCP interface the event passes then sets it.
+* **read_reg** - Read one of your registers (page and a 32 bit register address) into `pval`.
+* **write_reg** - Write one of your registers. The decision matrix registers are your registers too: map them, from **regOffsetDm**, to **pDm**.
+* **stdreg_change** - A standard register that should be saved (user id, nickname, ...) was written. The new value is in the context: save it.
 
-* **vscp_frmw2_callback_report_events_of_interest** - Report events you are interested in receiving. This is used by the firmware to filter events. You need to implement the code to report the events you are interested in. If your device does not support this, you can just return from the callback with **VSCP_ERROR_SUCCESS**.
+Set these even if they do nothing: the firmware calls them without checking for NULL, so a NULL here crashes the node when a client sends the event that triggers it:
 
-* **vscp_frmw2_callback_read_reg** - This callback should read a VSCP register from the device. The register address is passed as a parameter. You need to implement the code to read the register and return the value in the `pvalue` parameter. 
+* **restore_defaults** - Restore the device to its default configuration. Called when 0x55 and 0xAA are written to the restore register, and by a reset device event.
+* **enter_bootloader** - Enter the bootloader. It must not return. Called by an enter bootloader event.
+* **feed_watchdog** - Feed the watchdog during lengthy operations, such as the wait of a reset device event.
+* **dm_action** - A decision matrix row matched an event. The action and a pointer to its parameter are passed. Needed if the device has a decision matrix.
 
-* **vscp_frmw2_callback_write_reg** - This callback should write a VSCP register to the device. The register address and value are passed as parameters. You need to implement the code to write the register. 
+The current firmware does not call these, so they can be NULL:
 
-* **vscp_frmw2_callback_stdreg_change** - This callback is called when a standard VSCP register is changed. The register address and new value are passed as parameters. If your cpde depends on standard registers, you can implement the code to handle the change. If not, you can just return from the callback with **VSCP_ERROR_SUCCESS**.
+* **reset** - Do a warm start of the device.
+* **get_ip_addr** - Return the IPv4 (4 bytes) or IPv6 (16 bytes) address of the device.
+* **segment_ctrl_heartbeat** - A segment controller heartbeat was received.
+* **report_events_of_interest** - Report the events the device is interested in.
 
-## Step 5
-Somewhere in your code after you have initiated the system call the function `vscp_frmw2_init` to initialize the VSCP Level II firmware. This function takes a pointer to a `vscp_frmw2_config` structure as a parameter. This structure contains the configuration for the firmware.
+Each callback is described in [Level II callbacks](level2_callbacks.md).
 
-## Step 6
-In your main loop call the function `vscp_frmw2_work` when you receive events  and periodically also when not (event pointer set to NULL). This function processes the VSCP Level II firmware. It should be called as often as possible to ensure that the firmware works correctly.
+## Step 5 - Start the firmware
 
-Thats it, now you have a basic VSCP Level II device. You can now start adding functionality to your device by implementing the decision matrix and handling events. Use [VSCP Works](https://github.com/grodansparadis/vscp-works-qt) to debug and work with your new device.
+Make your transport able to send, then call `vscp_frmw2_init(&ctx)`. It returns **VSCP_ERROR_SUCCESS** when everything is OK. Call `crcInit()` (vscp-crc.h) once at startup too: without it, frame CRCs are 0 and received CRCs are not checked.
+
+## Step 6 - The main loop
+
+Call `vscp_frmw2_work(&ctx, pev)` for every event your node receives, and periodically with `pev` set to NULL so the firmware can send heartbeats and handle its timers. Call it as often as possible. An event you pass to it still belongs to you afterwards, so free it.
+
+```c
+static const vscp_frmw2_ops_t my_ops = {
+  .get_milliseconds = my_get_ms,
+  .get_timestamp    = my_get_timestamp,
+  .send_event       = my_send_event,
+  .set_event_time   = my_set_event_time,
+  .read_reg         = my_read_reg,
+  .write_reg        = my_write_reg,
+  .stdreg_change    = my_stdreg_change,
+  .dm_action        = my_dm_action,
+  .restore_defaults = my_restore_defaults,
+  .enter_bootloader = my_enter_bootloader,
+  .feed_watchdog    = my_feed_watchdog,
+};
+
+vscp_frmw2_firmware_context_t ctx;
+memset(&ctx, 0, sizeof(ctx));
+ctx.level = VSCP_LEVEL2;
+ctx.ops   = &my_ops;
+
+crcInit();
+if (VSCP_ERROR_SUCCESS == vscp_frmw2_init(&ctx)) {
+  for (;;) {
+    vscp_event_t *pev = my_receive_event();   // NULL if none
+    vscp_frmw2_work(&ctx, pev);
+    if (NULL != pev) {
+      vscp_fwhlp_deleteEvent(&pev);
+    }
+  }
+}
+```
+
+To send an event of your own, let `vscp_frmw2_setup_event()` fill in the header, the GUID of the node and the time, and allocate the data:
+
+```c
+vscp_event_t ev;
+memset(&ev, 0, sizeof(ev));
+if (VSCP_ERROR_SUCCESS == vscp_frmw2_setup_event(&ctx, &ev, 3)) {
+  ev.vscp_class = VSCP_CLASS1_INFORMATION;
+  ev.vscp_type  = VSCP_TYPE_INFORMATION_ON;
+  ev.pdata[0]   = 0;            // index
+  ev.pdata[1]   = ctx.zone;
+  ev.pdata[2]   = ctx.subzone;
+  ctx.ops->send_event(&ctx, &ev);
+  free(ev.pdata);
+}
+```
+
+That's it, now you have a basic VSCP Level II device. You can now start adding functionality to your device by implementing the decision matrix and handling events. Use [VSCP Works](https://github.com/grodansparadis/vscp-works-qt) to debug and work with your new device.
 
 [filename](./bottom_copyright.md ':include')

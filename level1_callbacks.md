@@ -2,7 +2,7 @@
 
 Not technically callbacks but rather function that must be implemented by the application builder.
 
-The real functionality of the framework is set by how you handle the callbacks. Here we will go through each of them in turn. You find them all defined in [vscp-firmware.h](https://github.com/grodansparadis/vscp-firmware/blob/master/common/vscp-firmware.h)
+The real functionality of the framework is set by how you handle the callbacks. Here we will go through each of them in turn. You find them all defined in [vscp-firmware.h](https://github.com/grodansparadis/vscp-firmware/blob/master/src/vscp-firmware.h)
 
 Just implement dummys for them to start with if you like.  The one you probably want to implement from start is read/write event and register read/write.
 ##  getVSCPFrame
@@ -19,9 +19,9 @@ int8_t getVSCPFrame(uint16_t *pvscpclass,
 The VSCP firmware code request a new event with this callback. If one is available return TRUE/none zero and fill in the parameters if not just return FALSE/zero.
 
 
-*  **pvscpclass** - Pointer to a VSCP class, one of the Level I classes defined in the [VSCP specification](https://grodansparadis.github.io/vscp-doc-spec/#/) and in the [vscp-class.h](https://github.com/grodansparadis/vscp_software/blob/master/src/vscp/common/vscp-class.h) header file.
+*  **pvscpclass** - Pointer to a VSCP class, one of the Level I classes defined in the [VSCP specification](https://grodansparadis.github.io/vscp-doc-spec/#/) and in the [vscp-class.h](https://github.com/grodansparadis/vscp-firmware/blob/master/src/vscp-class.h) header file.
 
-*  **pvscptype** - Pointer to a  VSCP type, one of the types defined in the [VSCP specification](https://grodansparadis.github.io/vscp-doc-spec/#/) and in the [vscp-type.h](https://github.com/grodansparadis/vscp_software/blob/master/src/vscp/common/vscp-type.h) header file.
+*  **pvscptype** - Pointer to a  VSCP type, one of the types defined in the [VSCP specification](https://grodansparadis.github.io/vscp-doc-spec/#/) and in the [vscp-type.h](https://github.com/grodansparadis/vscp-firmware/blob/master/src/vscp-type.h) header file.
 
 *  **pNodeId** - Pointer to a  node id that is the origin for this event.
 
@@ -47,9 +47,9 @@ int8_t sendVSCPFrame(uint16_t vscpclass,
 The VSCP firmware code sends events with this callback. If the event is successfully sent return TRUE/none zero and if not return FALSE/zero.
 
 
-*  **pvscpclass** - Pointer to a VSCP class, one of the Level I classes defined in the [VSCP specification](https://grodansparadis.github.io/vscp-doc-spec/#/) and in the [vscp-class.h](https://github.com/grodansparadis/vscp_software/blob/master/src/vscp/common/vscp-class.h) header file.
+*  **pvscpclass** - Pointer to a VSCP class, one of the Level I classes defined in the [VSCP specification](https://grodansparadis.github.io/vscp-doc-spec/#/) and in the [vscp-class.h](https://github.com/grodansparadis/vscp-firmware/blob/master/src/vscp-class.h) header file.
 
-*  **pvscptype** - Pointer to a  VSCP type, one of the types defined in the [VSCP specification](https://grodansparadis.github.io/vscp-doc-spec/#/) and in the [vscp-type.h](https://github.com/grodansparadis/vscp_software/blob/master/src/vscp/common/vscp-type.h) header file.
+*  **pvscptype** - Pointer to a  VSCP type, one of the types defined in the [VSCP specification](https://grodansparadis.github.io/vscp-doc-spec/#/) and in the [vscp-type.h](https://github.com/grodansparadis/vscp-firmware/blob/master/src/vscp-type.h) header file.
 
 *  **pNodeId** - Pointer ti a  node id that is the origin for this event.
 
@@ -188,7 +188,7 @@ uint8_t vscp_getBufferSize(void);
 
 With this callback you should return the buffer size your node uses. This is almost always eight bytes. This is a value that is part of the standard register space (see [standard register space](https://grodansparadis.github.io/vscp-doc-spec/#/./vscp_register_abstraction_model?id=level-i-register-abstraction-model)). 
 
-##  getRegisterPagesUsed
+##  vscp_getRegisterPagesUsed
 
 ```cpp
 uint8_t vscp_getRegisterPagesUsed(void);
@@ -340,10 +340,10 @@ Note that if sending the events back to back some devices will not be able to co
 ##  vscp_goBootloaderMode
 
 ```cpp
-void vscp_goBootloaderMode(void);
+void vscp_goBootloaderMode(uint8_t algorithm);
 ```
 
-This callback should force the system into boot loader mode according to the selected protocol.
+This callback should force the system into boot loader mode according to the selected protocol. **algorithm** is the bootloader algorithm asked for in the enter boot loader mode event (CLASS1.PROTOCOL, type 12, data byte 1).
 
 ##  vscp_getZone
 
@@ -368,7 +368,7 @@ Get subzone for your device. Just return zero if not used.
 uint32_t vscp_getFamilyCode(void);
 ```
 
-Not used at the moment. Return zero.
+Return the device family code, read from the standard registers 0x9A - 0x9D. Return zero if not used.
 
 ##  vscp_getFamilyType
 
@@ -376,7 +376,15 @@ Not used at the moment. Return zero.
 uint32_t vscp_getFamilyType(void);
 ```
 
-Not used at the moment. Return zero.
+Return the device family type, read from the standard registers 0x9E - 0xA1. Return zero if not used.
+
+##  vscp_getFirmwareCode
+
+```cpp
+uint16_t vscp_getFirmwareCode(void);
+```
+
+Return the code that identifies the hardware, so that the right firmware can be loaded (standard register 0xA3). The current firmware does not call it yet. Return zero if not used.
 
 ##  vscp_restoreDefaults
 

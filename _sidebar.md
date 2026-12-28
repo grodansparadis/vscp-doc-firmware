@@ -20,6 +20,7 @@
   * [Registers and the MDF](level1_registers_and_the_mdf.md)
   * [Abstractions](level1_abstractions.md)
   * [Callbacks](./level1_callbacks.md)
+  * [The decision matrix](level1_decision_matrix.md)
   * [Alarms](level1_alarms.md)
   * [Test your implementation](level1_test_your_implementation.md)
   * [Real world examples](level1_example_devices.md)
@@ -27,6 +28,16 @@
 * Level II nodes (new API)
   * [Start](level2_start.md)
   * [Introduction](level2_introduction.md)
+  * [Callbacks](level2_callbacks.md)
+  * [Firmware helper](level2_firmware_helper.md)
+
+* Firmware modules (reference)
+  * [All modules](https://github.com/grodansparadis/vscp-firmware/blob/master/docs/README.md)
+  * [vscp-firmware (Level I)](https://github.com/grodansparadis/vscp-firmware/blob/master/docs/vscp-firmware.md)
+  * [vscp-firmware-level2](https://github.com/grodansparadis/vscp-firmware/blob/master/docs/vscp-firmware-level2.md)
+  * [vscp-firmware-helper](https://github.com/grodansparadis/vscp-firmware/blob/master/docs/vscp-firmware-helper.md)
+  * [vscp-link-protocol](https://github.com/grodansparadis/vscp-firmware/blob/master/docs/vscp-link-protocol.md)
+  * [Bootloaders](https://github.com/grodansparadis/vscp-firmware/blob/master/docs/vscp-bootloaders.md)
 
   
 ----
