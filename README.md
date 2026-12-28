@@ -2,6 +2,8 @@
 
 ![VSCP logo](./images/logo_100.png)
 
+**Documentation:** <https://grodansparadis.github.io/vscp-doc-firmware/>
+
 **Firmware specification version:** ${/var/document-version}
 Document created: *${/var/creation-time}*  
   
