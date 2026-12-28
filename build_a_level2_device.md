@@ -83,12 +83,14 @@ Mandatory:
 * **write_reg** - Write one of your registers. The decision matrix registers are your registers too: map them, from **regOffsetDm**, to **pDm**.
 * **stdreg_change** - A standard register that should be saved (user id, nickname, ...) was written. The new value is in the context: save it.
 
-Set these even if they do nothing: the firmware calls them without checking for NULL, so a NULL here crashes the node when a client sends the event that triggers it:
+Optional, set to NULL if you do not need them:
 
-* **restore_defaults** - Restore the device to its default configuration. Called when 0x55 and 0xAA are written to the restore register, and by a reset device event.
-* **enter_bootloader** - Enter the bootloader. It must not return. Called by an enter bootloader event.
-* **feed_watchdog** - Feed the watchdog during lengthy operations, such as the wait of a reset device event.
-* **dm_action** - A decision matrix row matched an event. The action and a pointer to its parameter are passed. Needed if the device has a decision matrix.
+* **restore_defaults** - Restore the device to its default configuration. Called when 0x55 and 0xAA are written to the restore register, and by a reset device event. If NULL, the register write answers **VSCP_ERROR_NOT_SUPPORTED** and a reset device event restarts the node without restoring defaults.
+* **enter_bootloader** - Enter the bootloader. It must not return. Called by an enter bootloader event. If NULL, the event is answered with a NACK.
+* **feed_watchdog** - Feed the watchdog during lengthy operations, such as the wait of a reset device event. If NULL, the watchdog is not fed.
+* **dm_action** - A decision matrix row matched an event. The action and a pointer to its parameter are passed. If NULL, the decision matrix triggers no actions.
+
+vscp-firmware before commit 3c5e5a5 (2026-12-28) called them without a check for NULL, so with older firmware set them even if they do nothing.
 
 The current firmware does not call these, so they can be NULL:
 

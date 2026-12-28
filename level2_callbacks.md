@@ -24,7 +24,7 @@ Every callback gets a pointer to the firmware context, `pctx`, as its first argu
 
 **get_milliseconds**, **get_timestamp**, **send_event**, **set_event_time**, **read_reg**, **write_reg** and **stdreg_change** are mandatory: `vscp_frmw2_init()` returns **VSCP_ERROR_INIT_MISSING** if one of them is NULL.
 
-**restore_defaults**, **enter_bootloader** and **feed_watchdog** are called without a check for NULL, so set them even if they do nothing. Otherwise the node crashes when a client sends the event that triggers them. **dm_action** is needed if the device has a decision matrix.
+The other callbacks are optional: set the ones you do not need to NULL. What the firmware does instead is described for each callback below. vscp-firmware before commit 3c5e5a5 (2026-12-28) called **restore_defaults**, **enter_bootloader**, **feed_watchdog** and **dm_action** without a check for NULL, so with older firmware set those even if they do nothing.
 
 The current firmware does not call **reset**, **get_ip_addr**, **segment_ctrl_heartbeat** and **report_events_of_interest**, so they can be NULL.
 
@@ -217,7 +217,7 @@ Mandatory. A standard register that should be saved (user id, nickname, manufact
 int (*dm_action)(vscp_frmw2_firmware_context_t *pctx, const vscp_event_t *pev, uint8_t action, const uint8_t *pparam);
 ```
 
-Needed if the device has a decision matrix. Called for every enabled decision matrix row that matches an event. Perform the action of the row.
+Optional: if NULL, the decision matrix triggers no actions. Called for every enabled decision matrix row that matches an event. Perform the action of the row.
 
 #### Parameters
 
@@ -238,7 +238,7 @@ Needed if the device has a decision matrix. Called for every enabled decision ma
 int (*restore_defaults)(vscp_frmw2_firmware_context_t *pctx);
 ```
 
-Set it even if it does nothing: it is called without a check for NULL. Restore the device to its default configuration: set all configuration values, and the persistent storage, to their defaults. Called when 0x55 and then 0xAA are written to the restore defaults register within one second, and by a reset device event (CLASS1.PROTOCOL).
+Optional: if NULL, the restore defaults register answers **VSCP_ERROR_NOT_SUPPORTED** and a reset device event restarts the node without restoring defaults. Restore the device to its default configuration: set all configuration values, and the persistent storage, to their defaults. Called when 0x55 and then 0xAA are written to the restore defaults register within one second, and by a reset device event (CLASS1.PROTOCOL).
 
 #### Parameters
 
@@ -254,7 +254,7 @@ Set it even if it does nothing: it is called without a check for NULL. Restore t
 void (*enter_bootloader)(vscp_frmw2_firmware_context_t *pctx);
 ```
 
-Set it even if it does nothing: it is called without a check for NULL. Called by an enter bootloader event (CLASS1.PROTOCOL). Put the device in bootloader mode. How this is done depends on your hardware and bootloader. This callback must not return.
+Optional: if NULL, the enter bootloader event is answered with a NACK. Called by an enter bootloader event (CLASS1.PROTOCOL). Put the device in bootloader mode. How this is done depends on your hardware and bootloader. This callback must not return.
 
 #### Parameters
 
@@ -278,7 +278,7 @@ Optional, not called by the current firmware. Reset the device (warm start).
 void (*feed_watchdog)(vscp_frmw2_firmware_context_t *pctx);
 ```
 
-Set it even if it does nothing: it is called without a check for NULL. Feed the watchdog. Called during lengthy operations, such as the wait of a reset device event.
+Optional: if NULL, the watchdog is not fed. Feed the watchdog. Called during lengthy operations, such as the wait of a reset device event.
 
 #### Parameters
 
