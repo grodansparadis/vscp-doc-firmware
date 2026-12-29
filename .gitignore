@@ -15,10 +15,7 @@ _work
 *.mobi
 *.pdf
 
-<<<<<<< HEAD
 #Ignore vscode AI rules
 .github/instructions/codacy.instructions.md
-=======
 # PDF manual made locally (docs tools/make-pdf.mjs)
 /vscp-doc-firmware.pdf
->>>>>>> ab9af3f5d1cee772ee6455dc072a619806c14c43
